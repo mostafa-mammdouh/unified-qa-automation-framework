@@ -2,6 +2,7 @@ package qa;
 
 import static org.testng.Assert.*;
 
+import io.appium.java_client.AppiumBy;
 import io.appium.java_client.android.*;
 import io.appium.java_client.android.options.UiAutomator2Options;
 import io.qameta.allure.Allure;
@@ -28,6 +29,7 @@ public class StoreTest {
           System.getProperty("appium", "http://localhost:4723")
         ).toURL(),
         new UiAutomator2Options()
+          .setAutoGrantPermissions(true)
           .setAppPackage("io.appium.android.apis")
           .setAppActivity(".ApiDemos")
       );
@@ -36,6 +38,18 @@ public class StoreTest {
           "--headless=new",
           "--disable-dev-shm-usage",
           "--window-size=1280,960"
+        );
+        // A fresh browser profile should not prompt to save public demo logins.
+        o.setExperimentalOption(
+          "prefs",
+          java.util.Map.of(
+            "credentials_enable_service",
+            false,
+            "profile.password_manager_enabled",
+            false,
+            "profile.password_manager_leak_detection",
+            false
+          )
         );
         if (System.getenv("CHROME_BIN") != null) o.setBinary(
           System.getenv("CHROME_BIN")
@@ -58,6 +72,27 @@ public class StoreTest {
     }
 
     public void onTestFailure(ITestResult r) {
+      if (drivers.get() instanceof AndroidDriver phone) {
+        System.out.println(
+          "Android screen: " +
+            phone.getCurrentPackage() +
+            " " +
+            phone.currentActivity()
+        );
+        if (
+          "io.appium.android.apis".equals(phone.getCurrentPackage())
+        ) System.out.println(
+          phone
+            .findElements(By.className("android.widget.TextView"))
+            .stream()
+            .map(WebElement::getText)
+            .toList()
+        );
+      } else if (drivers.get() != null) {
+        System.out.println(
+          "Browser path: " + URI.create(drivers.get().getCurrentUrl()).getPath()
+        );
+      }
       if (drivers.get() instanceof TakesScreenshot d) Allure.addAttachment(
         "Failure",
         "image/png",
@@ -103,7 +138,12 @@ public class StoreTest {
 
     void login(String user) {
       d.get(System.getProperty("store", "https://www.saucedemo.com/"));
-      try { get("username"); } catch (org.openqa.selenium.TimeoutException e) { d.navigate().refresh(); get("username"); }
+      try {
+        get("username");
+      } catch (org.openqa.selenium.TimeoutException e) {
+        d.navigate().refresh();
+        get("username");
+      }
       String password = d
         .findElement(By.className("login_password"))
         .getText()
@@ -119,7 +159,21 @@ public class StoreTest {
     Store s = new Store(DriverFactory.open(false));
     s.login("standard_user");
     s.click("add-to-cart-sauce-labs-backpack");
+    WebDriverWait wait = new WebDriverWait(s.d(), Duration.ofSeconds(15));
+    wait.until(
+      ExpectedConditions.textToBe(
+        By.cssSelector("[data-test='shopping-cart-badge']"),
+        "1"
+      )
+    );
     s.click("shopping-cart-link");
+    wait.until(ExpectedConditions.urlContains("/cart.html"));
+    wait.until(
+      ExpectedConditions.textToBe(
+        By.cssSelector("[data-test='inventory-item-name']"),
+        "Sauce Labs Backpack"
+      )
+    );
     s.click("checkout");
     s.get("firstName").sendKeys("A");
     s.get("lastName").sendKeys("B");
@@ -137,7 +191,7 @@ public class StoreTest {
     );
   }
 
-  @Test(groups = "regression",retryAnalyzer=Retry.class)
+  @Test(groups = "regression", retryAnalyzer = Retry.class)
   public void locked() throws Exception {
     Store s = new Store(DriverFactory.open(false));
     s.login("locked_out_user");
@@ -146,15 +200,37 @@ public class StoreTest {
 
   @Test(groups = "mobile")
   public void views() throws Exception {
-    WebDriver d = DriverFactory.open(true);
-    new WebDriverWait(d, Duration.ofSeconds(25))
-      .until(ExpectedConditions.elementToBeClickable(By.xpath("//*[@text='Views']")))
-      .click();
+    AndroidDriver d = (AndroidDriver) DriverFactory.open(true);
+    WebDriverWait wait = new WebDriverWait(d, Duration.ofSeconds(25));
+    wait.until(
+      ExpectedConditions.visibilityOfElementLocated(
+        By.className("android.widget.ListView")
+      )
+    );
+    // Views sits near the bottom of the root list on smaller screens.
+    By views = AppiumBy.androidUIAutomator(
+      "new UiScrollable(new UiSelector().className(\"android.widget.ListView\")).scrollIntoView(new UiSelector().text(\"Views\"))"
+    );
+    wait.until(ExpectedConditions.elementToBeClickable(views)).click();
+    wait.until(
+      ExpectedConditions.invisibilityOfElementLocated(
+        AppiumBy.accessibilityId("Views")
+      )
+    );
     assertTrue(
-      new WebDriverWait(d, Duration.ofSeconds(10))
+      wait
         .until(
           ExpectedConditions.visibilityOfElementLocated(
-            By.xpath("//*[@text='Animation']")
+            AppiumBy.accessibilityId("Animation")
+          )
+        )
+        .isDisplayed()
+    );
+    assertTrue(
+      wait
+        .until(
+          ExpectedConditions.visibilityOfElementLocated(
+            AppiumBy.accessibilityId("Buttons")
           )
         )
         .isDisplayed()
