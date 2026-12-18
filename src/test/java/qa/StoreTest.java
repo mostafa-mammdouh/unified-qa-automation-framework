@@ -248,11 +248,28 @@ public class StoreTest {
   public void views() throws Exception {
     AndroidDriver d = (AndroidDriver) DriverFactory.open(true);
     WebDriverWait wait = new WebDriverWait(d, Duration.ofSeconds(25));
-    wait.until(
-      ExpectedConditions.visibilityOfElementLocated(
-        By.className("android.widget.ListView")
-      )
+    // On a cold CI boot, Pixel Launcher can cover ApiDemos with a system
+    // dialog. Choose Wait only for the launcher, never for the app under test.
+    By launcherDialog = AppiumBy.androidUIAutomator(
+      "new UiSelector().packageName(\"android\").text(\"Pixel Launcher isn't responding\")"
     );
+    By waitButton = By.id("android:id/aerr_wait");
+    var rootList = ExpectedConditions.visibilityOfElementLocated(
+      By.className("android.widget.ListView")
+    );
+    wait.until(driver -> {
+      if (!driver.findElements(launcherDialog).isEmpty()) {
+        var buttons = driver.findElements(waitButton);
+        if (!buttons.isEmpty()) {
+          System.out.println(
+            "Waiting for Pixel Launcher during emulator startup"
+          );
+          buttons.get(0).click();
+        }
+        return false;
+      }
+      return rootList.apply(driver) != null;
+    });
     // Views sits near the bottom of the root list on smaller screens.
     By views = AppiumBy.androidUIAutomator(
       "new UiScrollable(new UiSelector().className(\"android.widget.ListView\")).scrollIntoView(new UiSelector().text(\"Views\"))"
