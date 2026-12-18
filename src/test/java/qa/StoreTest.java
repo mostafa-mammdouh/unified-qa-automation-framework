@@ -147,7 +147,9 @@ public class StoreTest {
   @Test(groups = "mobile")
   public void views() throws Exception {
     WebDriver d = DriverFactory.open(true);
-    d.findElement(By.xpath("//*[@text='Views']")).click();
+    new WebDriverWait(d, Duration.ofSeconds(25))
+      .until(ExpectedConditions.elementToBeClickable(By.xpath("//*[@text='Views']")))
+      .click();
     assertTrue(
       new WebDriverWait(d, Duration.ofSeconds(10))
         .until(
@@ -156,6 +158,10 @@ public class StoreTest {
           )
         )
         .isDisplayed()
+    );
+    java.nio.file.Files.write(
+      java.nio.file.Path.of("target/views.png"),
+      ((TakesScreenshot) d).getScreenshotAs(OutputType.BYTES)
     );
   }
 }

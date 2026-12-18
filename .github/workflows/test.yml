@@ -16,14 +16,52 @@ jobs:
         env:
           BOOKER_USER: ${{ secrets.BOOKER_USER }}
           BOOKER_PASSWORD: ${{ secrets.BOOKER_PASSWORD }}
+      - name: Check coverage and export safe results
+        if: always()
+        run: python3 ci-summary.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: evidence
+          name: regression
           path: |
-            allure-results
-            playwright-report
-            run.json
-            overview.png
+            checks.json
             target/order.png
-            target/surefire-reports/*.txt
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install Appium and verify the official ApiDemos APK
+        run: |
+          sudo chown "$USER" /dev/kvm
+          npm install --prefix "$RUNNER_TEMP/mobile" appium@3.1.1
+          echo "$RUNNER_TEMP/mobile/node_modules/.bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/mobile/node_modules/.bin/appium" driver install uiautomator2@5.0.5
+          curl -fsSL --retry 2 https://github.com/appium/android-apidemos/releases/download/v6.0.18/ApiDemos-debug.apk -o "$RUNNER_TEMP/demo.apk"
+          echo "a9eecf37b26cd084855c530db81c2bb1b91f4c1b095a04f47aa7c20e2791f686  $RUNNER_TEMP/demo.apk" | sha256sum -c -
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          script: bash run-android.sh
+      - name: Check mobile results
+        if: always()
+        run: python3 ci-summary.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android
+          path: |
+            checks.json
+            target/views.png
