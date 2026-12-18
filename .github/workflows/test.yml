@@ -1,0 +1,29 @@
+name: Demo checks
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: 21
+          distribution: temurin
+          cache: maven
+      - run: mvn -B test
+        env:
+          BOOKER_USER: ${{ secrets.BOOKER_USER }}
+          BOOKER_PASSWORD: ${{ secrets.BOOKER_PASSWORD }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence
+          path: |
+            allure-results
+            playwright-report
+            run.json
+            overview.png
+            target/order.png
+            target/surefire-reports/*.txt
