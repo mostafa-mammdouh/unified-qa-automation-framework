@@ -175,10 +175,7 @@ public class StoreTest {
       )
     );
     s.click("checkout");
-    s.get("firstName").sendKeys("A");
-    s.get("lastName").sendKeys("B");
-    s.get("postalCode").sendKeys("0");
-    s.click("continue");
+    enterShippingDetails(s);
     assertTrue(s.get("total-label").getText().contains("32.39"));
     s.click("finish");
     assertEquals(
@@ -196,6 +193,55 @@ public class StoreTest {
     Store s = new Store(DriverFactory.open(false));
     s.login("locked_out_user");
     assertTrue(s.get("error").getText().contains("locked out"));
+  }
+
+  private void enterShippingDetails(Store s) {
+    s.get("firstName").sendKeys("A");
+    s.get("lastName").sendKeys("B");
+    s.get("postalCode").sendKeys("0");
+    s.click("continue");
+  }
+
+  @Test(groups = "regression", retryAnalyzer = Retry.class)
+  public void removedItemExcludedFromTotal() throws Exception {
+    Store s = new Store(DriverFactory.open(false));
+    s.login("standard_user");
+    s.click("add-to-cart-sauce-labs-backpack");
+    s.click("add-to-cart-sauce-labs-bike-light");
+    s.click("shopping-cart-link");
+    assertEquals(s.get("shopping-cart-badge").getText(), "2");
+    s.click("remove-sauce-labs-bike-light");
+    assertEquals(s.get("shopping-cart-badge").getText(), "1");
+    s.click("checkout");
+    enterShippingDetails(s);
+    assertEquals(s.get("inventory-item-name").getText(), "Sauce Labs Backpack");
+    assertEquals(
+      s
+        .d()
+        .findElements(By.cssSelector("[data-test='inventory-item-name']"))
+        .size(),
+      1
+    );
+    assertEquals(s.get("subtotal-label").getText(), "Item total: $29.99");
+    assertEquals(s.get("tax-label").getText(), "Tax: $2.40");
+    assertEquals(s.get("total-label").getText(), "Total: $32.39");
+  }
+
+  @Test(groups = "regression", retryAnalyzer = Retry.class)
+  public void missingPostalCodeBlocksCheckout() throws Exception {
+    Store s = new Store(DriverFactory.open(false));
+    s.login("standard_user");
+    s.click("add-to-cart-sauce-labs-backpack");
+    s.click("shopping-cart-link");
+    s.click("checkout");
+    s.get("firstName").sendKeys("A");
+    s.get("lastName").sendKeys("B");
+    s.click("continue");
+    assertEquals(s.get("error").getText(), "Error: Postal Code is required");
+    s.get("postalCode").sendKeys("12345");
+    s.click("continue");
+    assertEquals(s.get("title").getText(), "Checkout: Overview");
+    assertEquals(s.get("inventory-item-name").getText(), "Sauce Labs Backpack");
   }
 
   @Test(groups = "mobile")

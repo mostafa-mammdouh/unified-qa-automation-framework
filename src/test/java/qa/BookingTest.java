@@ -111,8 +111,63 @@ public class BookingTest {
 
   @Test(groups = "regression", dataProvider = "prices")
   public void roundTrip(int price) {
+    withBooking(price, (id, token, original) -> {
+      var update = new Booking(
+        original.firstname(),
+        original.lastname(),
+        price + 1,
+        original.depositpaid(),
+        original.bookingdates(),
+        "Coffee"
+      );
+      api
+        .request()
+        .cookie("token", token)
+        .body(update)
+        .put("/booking/" + id)
+        .then()
+        .spec(api.status(200));
+      assertEquals(api.read(id), update);
+    });
+  }
+
+  @Test(groups = "regression")
+  public void changeRequestKeepsPriceAndDates() {
+    withBooking(275, (id, token, original) -> {
+      var expected = new Booking(
+        original.firstname(),
+        original.lastname(),
+        original.totalprice(),
+        original.depositpaid(),
+        original.bookingdates(),
+        "Breakfast"
+      );
+      Booking response = api
+        .request()
+        .cookie("token", token)
+        .body(Map.of("additionalneeds", expected.additionalneeds()))
+        .patch("/booking/" + id)
+        .then()
+        .spec(api.status(200))
+        .extract()
+        .as(Booking.class);
+      assertEquals(response, expected, "PATCH response");
+      assertEquals(api.read(id), expected, "Saved booking");
+    });
+  }
+
+  @FunctionalInterface
+  interface BookingCheck {
+    void verify(int id, String token, Booking original);
+  }
+
+  private void withBooking(int price, BookingCheck check) {
     if (
-      java.util.Objects.toString(System.getenv("BOOKER_PASSWORD"), "").isBlank() || java.util.Objects.toString(System.getenv("BOOKER_USER"), "").isBlank()
+      java.util.Objects.toString(
+        System.getenv("BOOKER_PASSWORD"),
+        ""
+      ).isBlank() ||
+      java.util.Objects.toString(System.getenv("BOOKER_USER"), "").isBlank()
     ) throw new org.testng.SkipException("Demo login required");
     String token = api.token(),
       key = "QA" + UUID.randomUUID();
@@ -128,15 +183,7 @@ public class BookingTest {
       .path("bookingid");
     try {
       assertEquals(api.read(id), original);
-      var update = new Booking(key, "Demo", price + 1, true, dates, "Coffee");
-      api
-        .request()
-        .cookie("token", token)
-        .body(update)
-        .put("/booking/" + id)
-        .then()
-        .spec(api.status(200));
-      assertEquals(api.read(id), update);
+      check.verify(id, token, original);
     } finally {
       if (key.equals(api.read(id).firstname())) api
         .request()
